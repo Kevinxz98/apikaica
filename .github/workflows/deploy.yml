@@ -34,12 +34,12 @@ jobs:
       - name: Subir a HostGator por FTP
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
-          server: ${{ secrets.FTP_SERVER }}
+          server: sh00008.hostgator.co
           username: ${{ secrets.FTP_USERNAME }}
           password: ${{ secrets.FTP_PASSWORD }}
           # FTPS: en FTP plano HostGator rechaza las conexiones de datos que vienen de GitHub.
-          # El certificado del servidor es *.hostgator.co, así que FTP_SERVER debe ser el
-          # nombre del servidor de HostGator (p. ej. gatorXXXX.hostgator.co), no ftp.kaica.co.
+          # El certificado del servidor es *.hostgator.co, por eso se usa el nombre propio
+          # del servidor de HostGator (sh00008) en vez de ftp.kaica.co.
           protocol: ftps
           security: strict
           local-dir: ./
