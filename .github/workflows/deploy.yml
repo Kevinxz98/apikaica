@@ -9,6 +9,13 @@ concurrency:
   group: deploy-hostgator
   cancel-in-progress: true
 
+env:
+  SSH_HOST: sh00008.hostgator.co
+  SSH_USER: kevinma4
+  REMOTE_DIR: /home1/kevinma4/backend.kaica.co/
+  # PHP de cPanel para backend.kaica.co (ea-php83)
+  REMOTE_PHP: /opt/cpanel/ea-php83/root/usr/bin/php
+
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
@@ -31,33 +38,32 @@ jobs:
       - name: Instalar dependencias de producción (vendor)
         run: composer install --no-dev --optimize-autoloader --no-interaction --no-progress --prefer-dist
 
-      - name: Subir a HostGator por FTP
-        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
-        with:
-          server: sh00008.hostgator.co
-          username: ${{ secrets.FTP_USERNAME }}
-          password: ${{ secrets.FTP_PASSWORD }}
-          # FTPS: en FTP plano HostGator rechaza las conexiones de datos que vienen de GitHub.
-          # El certificado del servidor es *.hostgator.co, por eso se usa el nombre propio
-          # del servidor de HostGator (sh00008) en vez de ftp.kaica.co.
-          protocol: ftps
-          security: strict
-          local-dir: ./
-          server-dir: ${{ secrets.FTP_SERVER_DIR }}
-          # Lo que NUNCA se sube (y por tanto la action tampoco lo borra en el servidor):
-          # - .env: credenciales de producción, solo en el servidor
-          # - storage/: logs, sesiones, caché y archivos subidos (avatares de chatbots)
-          # - public/.htaccess: cPanel le añade el handler de versión de PHP
-          exclude: |
-            **/.git*
-            **/.git*/**
-            **/node_modules/**
-            .github/**
-            .env
-            .env.*
-            storage/**
-            public/.htaccess
-            public/storage
-            tests/**
-            phpunit.xml
-            README.md
+      # Por FTP (plano o FTPS) HostGator rechaza las conexiones de datos que vienen de GitHub,
+      # por eso se sube por SSH. La huella del servidor va fijada para no aceptar impostores.
+      - name: Configurar SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          echo "sh00008.hostgator.co ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIH1oZJHLOl4/3SQrzivjhboLg5T5ljfzuy1k3vrH3UZ" > ~/.ssh/known_hosts
+          printf 'Host %s\n  User %s\n  IdentityFile ~/.ssh/id_deploy\n  IdentitiesOnly yes\n' "$SSH_HOST" "$SSH_USER" > ~/.ssh/config
+
+      # Lo que NUNCA se sube ni se toca en el servidor:
+      # - .env: credenciales de producción, solo en el servidor
+      # - storage/: logs, sesiones, caché y archivos subidos (avatares de chatbots)
+      # - public/.htaccess: cPanel le añade el handler de versión de PHP
+      # Sin --delete: los archivos que borres del repo no se borran solos del servidor.
+      - name: Subir a HostGator por SSH (rsync)
+        run: |
+          rsync -rltz --itemize-changes \
+            --exclude='.git*' --exclude='.github/' --exclude='node_modules/' \
+            --exclude='/.env' --exclude='/.env.*' \
+            --exclude='/storage/' \
+            --exclude='/public/.htaccess' --exclude='/public/storage' \
+            --exclude='/tests/' --exclude='/phpunit.xml' --exclude='/README.md' \
+            ./ "$SSH_HOST:$REMOTE_DIR"
+
+      - name: Limpiar cachés de Laravel en el servidor
+        run: ssh "$SSH_HOST" "cd $REMOTE_DIR && $REMOTE_PHP artisan optimize:clear"
