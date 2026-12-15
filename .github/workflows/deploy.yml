@@ -37,7 +37,11 @@ jobs:
           server: ${{ secrets.FTP_SERVER }}
           username: ${{ secrets.FTP_USERNAME }}
           password: ${{ secrets.FTP_PASSWORD }}
-          protocol: ftp
+          # FTPS: en FTP plano HostGator rechaza las conexiones de datos que vienen de GitHub.
+          # El certificado del servidor es *.hostgator.co, así que FTP_SERVER debe ser el
+          # nombre del servidor de HostGator (p. ej. gatorXXXX.hostgator.co), no ftp.kaica.co.
+          protocol: ftps
+          security: strict
           local-dir: ./
           server-dir: ${{ secrets.FTP_SERVER_DIR }}
           # Lo que NUNCA se sube (y por tanto la action tampoco lo borra en el servidor):
