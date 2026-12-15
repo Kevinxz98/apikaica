@@ -10,6 +10,8 @@ use App\Http\Controllers\UserController;
 use App\Http\Controllers\ClientsController;
 use App\Http\Controllers\ChatController;
 use App\Http\Controllers\BugsController;
+use Illuminate\Support\Facades\Auth;
+
 
 
 Route::prefix('auth')->group(function () {
@@ -65,7 +67,7 @@ Route::middleware(['auth:sanctum'])->group(function () {
 Route::middleware('auth:sanctum')->get('/auth/check', function () {
     return response()->json([
         'authenticated' => true,
-        'user' => auth()->user()
+        'user' => Auth::user(),
     ]);
 });
 

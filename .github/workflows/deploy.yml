@@ -1,0 +1,59 @@
+name: Deploy a HostGator
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-hostgator
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+
+      - name: Instalar PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'  # igual que backend.kaica.co (ea-php83)
+          tools: composer:v2
+          coverage: none
+
+      # .env temporal solo para que Composer pueda ejecutar "artisan package:discover".
+      # No se sube: el .env real vive solo en el servidor.
+      - name: Preparar .env temporal
+        run: cp .env.example .env
+
+      - name: Instalar dependencias de producción (vendor)
+        run: composer install --no-dev --optimize-autoloader --no-interaction --no-progress --prefer-dist
+
+      - name: Subir a HostGator por FTP
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftp
+          local-dir: ./
+          server-dir: ${{ secrets.FTP_SERVER_DIR }}
+          # Lo que NUNCA se sube (y por tanto la action tampoco lo borra en el servidor):
+          # - .env: credenciales de producción, solo en el servidor
+          # - storage/: logs, sesiones, caché y archivos subidos (avatares de chatbots)
+          # - public/.htaccess: cPanel le añade el handler de versión de PHP
+          exclude: |
+            **/.git*
+            **/.git*/**
+            **/node_modules/**
+            .github/**
+            .env
+            .env.*
+            storage/**
+            public/.htaccess
+            public/storage
+            tests/**
+            phpunit.xml
+            README.md

@@ -14,9 +14,10 @@ class UserController extends Controller
     /**
      * Display a listing of the resource.
      */
+
     public function index()
     {
-        $user = auth()->user();
+        $user = request()->user();
 
         $user->load('profile');
 
@@ -68,7 +69,7 @@ class UserController extends Controller
      */
     public function update(Request $request)
     {
-        $user = auth()->user();
+        $user = request()->user();
 
         $validated = $request->validate([
             'name' => 'sometimes|required|string|max:255',
@@ -117,7 +118,7 @@ class UserController extends Controller
 
     public function updatePass(Request $request)
     {
-        $user = auth()->user();
+        $user = request()->user();
 
         $validated = $request->validate([
             'current_password' => ['required', 'current_password'],
@@ -136,7 +137,7 @@ class UserController extends Controller
 
     public function updateNotifications(Request $request)
     {
-        $user = auth()->user();
+        $user = request()->user();
 
         $validated = $request->validate([
             'in_app_notifications' => 'sometimes|boolean',
@@ -161,7 +162,7 @@ class UserController extends Controller
 
     public function deleteProfileImage()
     {
-        $user = auth()->user();
+        $user = request()->user();
         $profile = $user->profile;
 
         if (!$profile || !$profile->profile_image) {

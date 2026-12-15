@@ -20,7 +20,9 @@ return [
     'allowed_methods' => ['*'],
 
     'allowed_origins' => [
-        env('FRONTEND_URL', 'http://localhost:4200'),
+        'https://kaica.co', // Production URL
+        'http://localhost:4200', // For local development
+        'https://www.kaica.co',
     ],
 
     'allowed_origins_patterns' => [],
