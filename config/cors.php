@@ -23,6 +23,7 @@ return [
         'https://kaica.co', // Production URL
         'http://localhost:4200', // For local development
         'https://www.kaica.co',
+        'https://panel.kaica.co', // Panel admin (adminkaica)
     ],
 
     'allowed_origins_patterns' => [],
