@@ -10,6 +10,7 @@ use App\Http\Controllers\UserController;
 use App\Http\Controllers\ClientsController;
 use App\Http\Controllers\ChatController;
 use App\Http\Controllers\BugsController;
+use App\Http\Controllers\ContactController;
 use Illuminate\Support\Facades\Auth;
 
 
@@ -34,6 +35,9 @@ Route::middleware(['auth:sanctum'])->group(function () {
     
 });
 
+
+// formulario de contacto del sitio kaica.co (máximo 5 envíos por minuto por IP)
+Route::post('/contact', [ContactController::class, 'send'])->middleware('throttle:5,1');
 
 Route::get('/agents', [ServiceController::class, 'listActiveServices']);
 Route::get('/agents/{slug}', [ServiceController::class, 'agentBySlug']);
