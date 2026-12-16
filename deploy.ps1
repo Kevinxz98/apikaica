@@ -21,6 +21,10 @@ param(
   [switch]$DryRun,
   [switch]$Full,
   [switch]$ResetCredential,
+  [switch]$Probe,
+  [switch]$ProbeFailed,
+  # Reusa .deploy\build del intento anterior (no vuelve a exportar ni a instalar vendor)
+  [switch]$SkipBuild,
   # Nombre propio del servidor: coincide con su certificado *.hostgator.co
   [string]$FtpHost = 'sh00008.hostgator.co',
   # Carpeta del proyecto vista desde la cuenta FTP (la cuenta ya empieza en backend.kaica.co)
@@ -46,6 +50,11 @@ function Write-Step($msg) { Write-Host "`n==> $msg" -ForegroundColor Cyan }
 
 New-Item -ItemType Directory -Force $work | Out-Null
 
+if (-not ($Probe -or $ProbeFailed)) {  # las pruebas se saltan la preparacion y va directo a la prueba de subida
+if ($SkipBuild -and (Test-Path (Join-Path $build 'vendor'))) {
+  Write-Step 'Reusando el build anterior (-SkipBuild)'
+  $commit = (git -C $root rev-parse --short HEAD).Trim()
+} else {
 # --- 1. Exportar el ultimo commit -------------------------------------------
 Write-Step 'Exportando el ultimo commit'
 Push-Location $root
@@ -77,6 +86,7 @@ try {
   if ($LASTEXITCODE -ne 0) { throw 'composer install fallo' }
   Remove-Item .env
 } finally { Pop-Location }
+}  # fin del build
 
 # --- 3. Calcular que cambio --------------------------------------------------
 Write-Step 'Calculando archivos que cambiaron'
@@ -110,6 +120,7 @@ if ($DryRun) {
   Write-Host "`nDryRun: no se subio nada." -ForegroundColor Green
   return
 }
+}  # fin de la preparacion (no aplica a -Probe)
 
 # --- 4. Credenciales (cifradas con tu usuario de Windows) -------------------
 if ($ResetCredential -and (Test-Path $credPath)) { Remove-Item $credPath }
@@ -129,22 +140,97 @@ function Get-RemoteUrl($rel) {
 
 # Config temporal para curl (lleva la clave): solo vive mientras corre y luego se borra.
 # curl reutiliza una sola conexion para todos los archivos de la lista.
-function Invoke-Curl([string[]]$lines) {
+function Invoke-Curl([string[]]$lines, [string[]]$extraArgs = @()) {
   $cfg = Join-Path $work 'curl.cfg'
   $netCred = $cred.GetNetworkCredential()
   $esc = { param($s) $s.Replace('\', '\\').Replace('"', '\"') }
   $header = @(
     "user = `"$(& $esc $netCred.UserName):$(& $esc $netCred.Password)`"",
     'ssl-reqd', 'ftp-create-dirs', 'ftp-pasv', 'fail', 'silent', 'show-error',
-    'retry = 3', 'connect-timeout = 30'
+    'retry = 3', 'connect-timeout = 30',
+    # Con TLS 1.3, el cierre de Schannel hace que Pure-FTPd responda "451 Error during read
+    # from data connection" en muchos archivos; con TLS 1.2 suben bien.
+    'tls-max = 1.2'
   )
   try {
     [IO.File]::WriteAllLines($cfg, [string[]]($header + $lines), (New-Object Text.UTF8Encoding $false))
-    & $curl --config $cfg
+    & $curl --config $cfg @extraArgs
     return $LASTEXITCODE
   } finally {
     if (Test-Path $cfg) { Remove-Item -Force $cfg }
   }
+}
+
+# --- Prueba con archivos reales que fallaron: los sube a su destino real mostrando la
+#     respuesta completa del servidor, con TLS por defecto y con TLS 1.2
+if ($ProbeFailed) {
+  $failedPath = Join-Path $work 'failed.txt'
+  if (-not (Test-Path $failedPath)) { throw 'No hay .deploy\failed.txt' }
+  $sample = Get-Content $failedPath | ForEach-Object { ($_ -split '  ->')[0].Trim([char]0xFEFF).Trim() } |
+    Where-Object { Test-Path (Join-Path $build $_) } | Select-Object -First 3
+  foreach ($tls in @('', 'tls-max = 1.2')) {
+    Write-Step ("Reintento de 3 archivos que fallaron " + $(if ($tls) { '(TLS 1.2)' } else { '(TLS por defecto)' }))
+    $lines = foreach ($rel in $sample) {
+      "upload-file = `"$((Join-Path $build $rel).Replace('\', '/'))`""
+      "url = `"$(Get-RemoteUrl $rel)`""
+    }
+    if ($tls) { $lines += $tls }
+    $ErrorActionPreference = 'Continue'
+    $out = Invoke-Curl $lines @('--verbose') 2>&1
+    $code = $LASTEXITCODE
+    $ErrorActionPreference = 'Stop'
+    $out | ForEach-Object { "$_" } | Where-Object { $_ -notmatch '^> (PASS|USER)' -and $_ -match '^(< [0-9]|> (STOR|EPSV|CWD)|\* (schannel|Re-using|Connection|We are completely)|curl:)' -and $_ -notmatch '^< 220' } |
+      ForEach-Object { Write-Host "  $_" }
+    Write-Host ("  Resultado: " + $(if ($code -eq 0) { 'OK' } else { "fallo (curl $code)" })) -ForegroundColor $(if ($code -eq 0) { 'Green' } else { 'Red' })
+  }
+  return
+}
+
+# --- Modo prueba: sube un archivo pequeno, muestra la conversacion con el servidor y lo borra
+if ($Probe) {
+  $probeLocal = Join-Path $work 'probe.txt'
+  # Archivo de ~3 MB: los archivos pequenos suben bien, asi se prueba uno grande
+  $bytes = New-Object byte[] (3MB); (New-Object Random).NextBytes($bytes)
+  [IO.File]::WriteAllBytes($probeLocal, $bytes)
+  $probeRemote = Get-RemoteUrl 'deploy-probe.txt'
+  foreach ($tls in @('', 'tls-max = 1.2')) {
+    Write-Step ("Prueba de subida " + $(if ($tls) { '(TLS 1.2)' } else { '(TLS por defecto)' }))
+    $probePath = '/' + ($RemoteDir.Trim('/') + '/deploy-probe.txt').Trim('/')
+    $lines = @("upload-file = `"$($probeLocal.Replace('\', '/'))`"", "url = `"$probeRemote`"", "quote = `"-DELE $probePath`"")
+    if ($tls) { $lines += $tls }
+    # En PowerShell 5.1, 2>&1 sobre un programa con 'Stop' corta en la primera linea de stderr
+    $ErrorActionPreference = 'Continue'
+    $out = Invoke-Curl $lines @('--verbose') 2>&1
+    $code = $LASTEXITCODE
+    $ErrorActionPreference = 'Stop'
+    # Nunca mostrar la clave
+    $out | ForEach-Object { "$_" } | Where-Object { $_ -notmatch '^> (PASS|USER)' -and $_ -match '^(<|>|\* (SSL|TLS|schannel)|curl:)' } |
+      ForEach-Object { Write-Host "  $_" }
+    Write-Host ("  Resultado: " + $(if ($code -eq 0) { 'OK' } else { "fallo (curl $code)" })) -ForegroundColor $(if ($code -eq 0) { 'Green' } else { 'Red' })
+  }
+  # Varios archivos en subcarpetas con una sola conexion (como el despliegue real)
+  Write-Step 'Prueba de subida de 3 archivos en subcarpetas'
+  $base = ($RemoteDir.Trim('/') + '/deploy-probe').Trim('/')
+  $remotes = 'a.txt', 'sub/b.txt', 'sub/c.txt'
+  $lines = foreach ($r in $remotes) {
+    "upload-file = `"$($probeLocal.Replace('\', '/'))`""
+    "url = `"ftp://$FtpHost/$base/$r`""
+  }
+  $ErrorActionPreference = 'Continue'
+  $out = Invoke-Curl $lines @('--verbose') 2>&1
+  $code = $LASTEXITCODE
+  $ErrorActionPreference = 'Stop'
+  $out | ForEach-Object { "$_" } | Where-Object { $_ -notmatch '^> (PASS|USER)' -and $_ -match '^(< [0-9]|> [A-Z]|\* (schannel: shutting|Re-using|Connection)|curl:)' -and $_ -notmatch '^< 220' } |
+    ForEach-Object { Write-Host "  $_" }
+  Write-Host ("  Resultado: " + $(if ($code -eq 0) { 'OK' } else { "fallo (curl $code)" })) -ForegroundColor $(if ($code -eq 0) { 'Green' } else { 'Red' })
+
+  # Limpieza de la prueba
+  $quotes = @("/$base/a.txt", "/$base/sub/b.txt", "/$base/sub/c.txt") | ForEach-Object { "quote = `"*DELE $_`"" }
+  $quotes += "quote = `"*RMD /$base/sub`"", "quote = `"*RMD /$base`""
+  $null = Invoke-Curl ($quotes + 'list-only' + "url = `"ftp://$FtpHost/`"" + 'output = NUL')
+
+  Remove-Item $probeLocal
+  return
 }
 
 # --- 5. Subir ----------------------------------------------------------------
@@ -154,21 +240,34 @@ foreach ($k in $previous.Keys) { $newState[$k] = $previous[$k] }
 if ($toUpload.Count) {
   Write-Step "Subiendo $($toUpload.Count) archivos por FTPS a $FtpHost"
   $batchSize = 400
+  $failed = New-Object System.Collections.Generic.List[string]
   for ($i = 0; $i -lt $toUpload.Count; $i += $batchSize) {
     $batch = $toUpload.GetRange($i, [Math]::Min($batchSize, $toUpload.Count - $i))
+    $byUrl = @{}
     $lines = foreach ($rel in $batch) {
-      $local = (Join-Path $build $rel).Replace('\', '/')
-      "upload-file = `"$local`""
-      "url = `"$(Get-RemoteUrl $rel)`""
+      $url = Get-RemoteUrl $rel
+      $byUrl[$url] = $rel
+      "upload-file = `"$((Join-Path $build $rel).Replace('\', '/'))`""
+      "url = `"$url`""
     }
-    $code = Invoke-Curl $lines
-    if ($code -ne 0) {
-      # Guardar lo que ya subio para no repetirlo en el siguiente intento
-      @{ commit = $commit; files = $newState } | ConvertTo-Json -Depth 3 | Set-Content $statePath -Encoding UTF8
-      throw "curl fallo (codigo $code) en el lote desde el archivo $($i + 1). Vuelve a correr el script: sigue donde quedo."
+    # curl escribe una linea por archivo: codigo<TAB>url<TAB>error
+    $out = Invoke-Curl ($lines + 'write-out = "%{exitcode}\t%{url}\t%{errormsg}\n"')
+    foreach ($line in $out) {
+      $parts = "$line" -split "`t"
+      if ($parts.Count -lt 2 -or -not $byUrl.ContainsKey($parts[1])) { continue }
+      $rel = $byUrl[$parts[1]]
+      if ($parts[0] -eq '0') { $newState[$rel] = $current[$rel] }
+      else { $failed.Add("$rel  ->  $($parts[2])") }
     }
-    foreach ($rel in $batch) { $newState[$rel] = $current[$rel] }
-    Write-Host ("  {0}/{1}" -f [Math]::Min($i + $batchSize, $toUpload.Count), $toUpload.Count)
+    # Guardar el avance de cada lote para que, si se corta, siga donde quedo
+    @{ commit = $commit; files = $newState } | ConvertTo-Json -Depth 3 | Set-Content $statePath -Encoding UTF8
+    $failed | Set-Content (Join-Path $work 'failed.txt') -Encoding UTF8
+    Write-Host ("  {0}/{1} ({2} con error)" -f [Math]::Min($i + $batchSize, $toUpload.Count), $toUpload.Count, $failed.Count)
+  }
+  if ($failed.Count) {
+    Write-Host "`n$($failed.Count) archivos no se pudieron subir:" -ForegroundColor Red
+    $failed | Select-Object -First 30 | ForEach-Object { Write-Host "  $_" -ForegroundColor Red }
+    Write-Host "Lista completa en .deploy\failed.txt. Vuelve a correr el script para reintentarlos." -ForegroundColor Red
   }
 } else {
   Write-Host "`nNo hay cambios que subir."
@@ -184,4 +283,8 @@ if ($code -ne 0) { Write-Host "Aviso: no se pudieron limpiar las caches (curl $c
 
 foreach ($k in $gone) { $newState.Remove($k) }
 @{ commit = $commit; files = $newState } | ConvertTo-Json -Depth 3 | Set-Content $statePath -Encoding UTF8
+if ($failed -and $failed.Count) {
+  Write-Host "`nDespliegue INCOMPLETO del commit $commit ($($failed.Count) archivos pendientes)." -ForegroundColor Red
+  exit 1
+}
 Write-Host "`nListo: commit $commit desplegado en backend.kaica.co" -ForegroundColor Green
