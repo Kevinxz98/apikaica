@@ -17,8 +17,8 @@
                 <table width="100%" cellpadding="6" cellspacing="0" style="font-size:14px;">
                     <tr><td style="width:110px;color:#64748b;">Nombre</td><td><strong>{{ $data['name'] }}</strong></td></tr>
                     <tr><td style="color:#64748b;">Correo</td><td><a href="mailto:{{ $data['email'] }}">{{ $data['email'] }}</a></td></tr>
-                    <tr><td style="color:#64748b;">Teléfono</td><td>{{ $data['phone'] ?: '—' }}</td></tr>
-                    <tr><td style="color:#64748b;">Empresa</td><td>{{ $data['company'] ?: '—' }}</td></tr>
+                    <tr><td style="color:#64748b;">Teléfono</td><td>{{ ($data['phone'] ?? null) ?: '—' }}</td></tr>
+                    <tr><td style="color:#64748b;">Empresa</td><td>{{ ($data['company'] ?? null) ?: '—' }}</td></tr>
                     <tr><td style="color:#64748b;">Asunto</td><td>{{ $data['subject'] }}</td></tr>
                 </table>
                 <h2 style="margin:20px 0 8px;font-size:15px;">Mensaje</h2>

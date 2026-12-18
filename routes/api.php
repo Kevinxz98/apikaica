@@ -53,7 +53,8 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::post('/my-agents/toggle-status/{public_key}', [ChatbotController::class, 'toggleStatus']);
     Route::get('/my-agents/{public_key}',[ChatbotController::class, 'show']);
 
-    Route::post('/report-bug', [BugsController::class, 'newReport']);
+    // reportes de fallos desde el panel: llegan por correo (máximo 5 por minuto por usuario/IP)
+    Route::post('/report-bug', [BugsController::class, 'newReport'])->middleware('throttle:5,1');
 
 });
 
