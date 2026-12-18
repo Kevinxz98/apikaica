@@ -1,10 +1,10 @@
 name: Deploy a HostGator
 
-# Solo manual: HostGator no tiene shell habilitado en la cuenta, así que hoy se despliega
-# desde el PC con deploy.ps1. Si algún día activan el shell, volver a poner:
-#   push:
-#     branches: [main]
+# Se despliega solo con cada push a main (SSH + rsync). También se puede lanzar a mano
+# desde Actions. deploy.ps1 (FTPS desde el PC) queda como respaldo.
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
