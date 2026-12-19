@@ -55,79 +55,52 @@ class StatisticsChatbotController extends Controller
     {
         $user = auth()->user();
 
-        // Verificar permisos del usuario
-        if (!$user->hasRole('admin')) {
-            $userId = auth()->id();
-        }else{
-            $userId = Chatbots::where('public_key', $public_key)
-                ->value('user_id');
-        }
-
-
-        $stats = Chatbots::where('public_key', $public_key)
-            ->where('user_id', $userId)
+        $chatbot = Chatbots::where('public_key', $public_key)
             ->where('status', 1)
-            ->selectRaw('
-                user_id,
-                nombre,
-                categoria,
-                nombreEmpresa,
-                sitioWeb,
-                avatar,
-                color,
-                estadoActivacion,
-                created_at,
-                openai_model,
-                status,
-                SUM(total_messages) as total_messages,
-                SUM(total_tokens) as total_tokens,
-                MAX(last_interaction) as last_activity
-            ')
-            ->groupBy(
-                'user_id',
-                'nombre',
-                'categoria',
-                'nombreEmpresa',
-                'sitioWeb',
-                'avatar',
-                'color',
-                'estadoActivacion',
-                'created_at',
-                'openai_model',
-                'status')
             ->first();
 
-          
-
-        // Verificar si el chatbot existe
-        if (!$stats || $stats->status != 1) {
-            return response()->json(
-                ['message' => 'Chatbot no encontrado o eliminado'
-            ],
-                404
-            );
+        if (!$chatbot) {
+            return response()->json(['message' => 'Chatbot no encontrado o eliminado'], 404);
         }
 
-        $fechaFormateada = $stats->last_activity
-            ? Carbon::parse($stats->last_activity)
-                ->locale('es')
-                ->isoFormat('D MMM, HH:mm')
-            : 'Sin actividad reciente';
-        
-        $fechaCreacion = $stats->created_at
-            ? Carbon::parse($stats->created_at)
-                ->locale('es')
-                ->isoFormat('D MMM, HH:mm')
-            : 'Sin actividad reciente';
+        if ((int) $chatbot->user_id !== (int) $user->id && !$user->hasRole('admin')) {
+            return response()->json(['message' => 'No tienes permiso para ver este agente'], 403);
+        }
+
+        $formatDate = fn ($date, string $empty) => $date
+            ? Carbon::parse($date)->locale('es')->isoFormat('D MMM, HH:mm')
+            : $empty;
+
+        $config = $chatbot->channel_config ?? [];
+
+        $stats = [
+            'id' => $chatbot->id,
+            'user_id' => $chatbot->user_id,
+            'nombre' => $chatbot->nombre,
+            'categoria' => $chatbot->categoria,
+            'nombreEmpresa' => $chatbot->nombreEmpresa,
+            'sitioWeb' => $chatbot->sitioWeb,
+            'avatar' => $chatbot->avatar,
+            'color' => $chatbot->color,
+            'estadoActivacion' => $chatbot->estadoActivacion,
+            'created_at' => $chatbot->created_at,
+            'openai_model' => $chatbot->openai_model,
+            'status' => $chatbot->status,
+            'channel' => $chatbot->channel ?? 'web',
+            'phone' => $config['telefono'] ?? null,
+            'total_messages' => (int) $chatbot->total_messages,
+            'total_tokens' => (int) $chatbot->total_tokens,
+            'last_activity' => $chatbot->last_interaction,
+        ];
 
         return response()->json([
-            'total_messages' => $stats->total_messages ?? 0,
-            'tokens_used' => $stats->total_tokens ?? 0,
-            'last_activity' => $fechaFormateada,
-            'fechaCreacion' => $fechaCreacion,
+            'total_messages' => (int) $chatbot->total_messages,
+            'tokens_used' => (int) $chatbot->total_tokens,
+            'last_activity' => $formatDate($chatbot->last_interaction, 'Sin actividad reciente'),
+            'last_activity_at' => $chatbot->last_interaction,
+            'fechaCreacion' => $formatDate($chatbot->created_at, 'Sin fecha'),
             'stats' => $stats,
         ]);
-
     }
 
     public function chatbotStats(string $public_key)
@@ -373,6 +346,8 @@ class StatisticsChatbotController extends Controller
 
         if ($previousWeekStats && $previousWeekStats->interactions > 0) {
             $interactionChange = (($totalStats->total_interactions - $previousWeekStats->interactions) / $previousWeekStats->interactions) * 100;
+        }
+        if ($previousWeekStats && $previousWeekStats->tokens_used > 0) {
             $tokensChange = (($totalStats->total_tokens - $previousWeekStats->tokens_used) / $previousWeekStats->tokens_used) * 100;
         }
 

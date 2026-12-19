@@ -39,7 +39,7 @@ class ChatController extends Controller
 
             if (
                 !$user->hasRole('admin') &&
-                $chatbot->user_id !== $user->id
+                (int) $chatbot->user_id !== (int) $user->id
             ) {
                 return response()->json([
                     'success' => false,
@@ -90,10 +90,10 @@ class ChatController extends Controller
             ]);
 
         } catch (\Exception $e) {
+            report($e);
             return response()->json([
                 'success' => false,
-                'message' => $e->getMessage(),
-                'trace' => $e->getTrace()
+                'message' => 'Error al obtener las conversaciones'
             ], 500);
         }
     }
@@ -122,11 +122,18 @@ class ChatController extends Controller
 
             $chatbot = Chatbots::find($chatbotId);
 
+            if (!$chatbot) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Chatbot no encontrado'
+                ], 404);
+            }
+
             $user = auth()->user();
 
             if (
                 !$user->hasRole('admin') &&
-                $chatbot->user_id !== $user->id
+                (int) $chatbot->user_id !== (int) $user->id
             ) {
                 return response()->json([
                     'success' => false,
@@ -181,6 +188,7 @@ class ChatController extends Controller
             ]);
 
         } catch (\Exception $e) {
+            report($e);
             return response()->json([
                 'success' => false,
                 'message' => 'Error al obtener mensajes'
@@ -199,8 +207,8 @@ class ChatController extends Controller
         $firstMessage = explode("\n", $userMessages)[0] ?? '';
         $cleanMessage = str_replace('[Usuario]: ', '', $firstMessage);
 
-        return strlen($cleanMessage) > 30
-            ? substr($cleanMessage, 0, 30) . '...'
+        return mb_strlen($cleanMessage) > 30
+            ? mb_substr($cleanMessage, 0, 30) . '...'
             : $cleanMessage;
     }
 
@@ -216,8 +224,8 @@ class ChatController extends Controller
         $lastMessage = end($messages) ?? '';
         $cleanMessage = str_replace('[Chatbot]: ', '', $lastMessage);
 
-        return strlen($cleanMessage) > 40
-            ? substr($cleanMessage, 0, 40) . '...'
+        return mb_strlen($cleanMessage) > 40
+            ? mb_substr($cleanMessage, 0, 40) . '...'
             : $cleanMessage;
     }
 }
