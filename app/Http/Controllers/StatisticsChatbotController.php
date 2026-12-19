@@ -149,7 +149,7 @@ class StatisticsChatbotController extends Controller
         $user = auth()->user();
 
         // Verificar permisos del usuario
-        if ($chatbot->user_id != $user->id || !$user->hasRole('admin')) {
+        if ($chatbot->user_id != $user->id && !$user->hasRole('admin')) {
             return response()->json(
                 ['message' => 'Permiso denegado'],
                 401
