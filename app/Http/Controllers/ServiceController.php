@@ -52,6 +52,7 @@ class ServiceController extends Controller
             'image' => 'nullable|image|mimes:jpg,jpeg,png|max:2048',
             'price_monthly' => 'required|numeric',
             'features' => 'nullable|array',
+            'channel' => 'sometimes|in:' . implode(',', Services::CHANNELS),
         ]);
 
         if ($request->hasFile('image')) {
@@ -107,6 +108,7 @@ class ServiceController extends Controller
             'price_monthly' => 'sometimes|required|numeric',
             'features' => 'nullable|array',
             'status' => 'sometimes|in:active,inactive',
+            'channel' => 'sometimes|in:' . implode(',', Services::CHANNELS),
         ]);
 
         $paths = [];

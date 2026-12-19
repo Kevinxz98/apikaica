@@ -6,11 +6,15 @@ use Illuminate\Database\Eloquent\Model;
 
 class Services extends Model
 {
+    /** Canales que puede tener un agente. */
+    public const CHANNELS = ['web', 'whatsapp', 'voice'];
+
     protected $table = 'services';
 
     protected $fillable = [
         'name',
         'slug',
+        'channel',
         'lead',
         'description',
         'features',

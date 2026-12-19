@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Chatbots;
+use App\Models\Services;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -92,6 +93,9 @@ class ChatbotController extends Controller
         $validated['estadoActivacion'] = $statusMap[$validated['estadoActivacion']] ?? 'Borrador';
 
         $validated['user_id'] = Auth::id();
+
+        // Servicio contratado y canal (web, whatsapp, voice).
+        $validated = array_merge($validated, $this->channelFields($request));
 
         $chatbot = Chatbots::create($validated);
 
@@ -189,6 +193,12 @@ class ChatbotController extends Controller
 
         $validated['estadoActivacion'] = $statusMap[$validated['estadoActivacion']] ?? 'Borrador';
 
+        // El canal no cambia al editar: solo sus ajustes.
+        $validated = array_merge(
+            $validated,
+            $this->channelFields($request, $chatbot->channel ?? 'web', false)
+        );
+
         $chatbot->update($validated);
 
         return response()->json([
@@ -247,10 +257,6 @@ class ChatbotController extends Controller
 
     }
 
-    
-
-    
-
     /**
      * Busca el agente por su clave pública y comprueba que sea del usuario autenticado
      * (o que este sea admin). Devuelve el agente, o una respuesta 404/403 lista para retornar.
@@ -270,5 +276,67 @@ class ChatbotController extends Controller
         }
 
         return $chatbot;
+    }
+
+    /**
+     * Servicio, canal y ajustes propios del canal que envía el wizard.
+     * channel_config llega como JSON en el FormData.
+     *
+     * @param string|null $channel Canal fijo (al editar); null = el del servicio.
+     */
+    private function channelFields(Request $request, ?string $channel = null, bool $withService = true): array
+    {
+        if ($request->has('channel_config') && is_string($request->channel_config)) {
+            $request->merge(['channel_config' => json_decode($request->channel_config, true) ?: []]);
+        }
+
+        $fields = [];
+
+        if ($withService) {
+            $request->validate([
+                'service_slug' => 'nullable|string|exists:services,slug',
+            ], [
+                'service_slug.exists' => 'El tipo de agente que intentas contratar no existe.',
+            ]);
+
+            $service = $request->filled('service_slug')
+                ? Services::where('slug', $request->service_slug)->first()
+                : null;
+
+            $fields['service_id'] = $service?->id;
+            $channel = $service?->channel ?? 'web';
+            $fields['channel'] = $channel;
+        }
+
+        $rules = match ($channel) {
+            'whatsapp' => [
+                'channel_config.telefono' => ['required', 'string', 'max:30', 'regex:/^\+?[0-9 ]{7,20}$/'],
+                'channel_config.nombreVisible' => 'nullable|string|max:60',
+                'channel_config.respuestaFueraHorario' => 'boolean',
+                'channel_config.derivarHumano' => 'boolean',
+                'channel_config.telefonoDerivacion' => ['nullable', 'string', 'max:30', 'regex:/^\+?[0-9 ]{7,20}$/'],
+            ],
+            'voice' => [
+                'channel_config.voz' => 'required|in:femenina,masculina',
+                'channel_config.velocidad' => 'required|numeric|between:0.75,1.25',
+                'channel_config.saludoLlamada' => 'nullable|string|max:250',
+                'channel_config.transferirA' => ['nullable', 'string', 'max:30', 'regex:/^\+?[0-9 ]{7,20}$/'],
+                'channel_config.grabarLlamadas' => 'boolean',
+            ],
+            default => [],
+        };
+
+        if ($rules) {
+            $validated = $request->validate($rules, [
+                'channel_config.telefono.required' => 'Indica el número de WhatsApp del negocio.',
+                'channel_config.voz.required' => 'Elige el tipo de voz del agente.',
+                'channel_config.*.regex' => 'El número de teléfono no es válido. Usa solo números, con el indicativo del país.',
+            ]);
+            $fields['channel_config'] = $validated['channel_config'] ?? [];
+        } elseif ($request->has('channel_config')) {
+            $fields['channel_config'] = null;
+        }
+
+        return $fields;
     }
 }

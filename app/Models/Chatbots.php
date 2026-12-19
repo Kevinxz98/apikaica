@@ -10,6 +10,9 @@ class Chatbots extends Model
     use HasFactory;
     protected $fillable = [
         'user_id',
+        'service_id',
+        'channel',
+        'channel_config',
         'nombre',
         'categoria',
         'idioma',
@@ -46,10 +49,16 @@ class Chatbots extends Model
     protected $casts = [
         'respuestasRapidas' => 'array',
         'datosCapturar' => 'array',
+        'channel_config' => 'array',
         'mostrarAvatar' => 'boolean',
         'sonidoNotificacion' => 'boolean',
         'last_interaction' => 'datetime',
     ];
+
+    public function service()
+    {
+        return $this->belongsTo(Services::class, 'service_id');
+    }
 
     public function user()
     {
