@@ -5,6 +5,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\ServiceController;
 use App\Http\Controllers\AdminAgentController;
+use App\Http\Controllers\AdminClientController;
 use App\Http\Controllers\ChatbotController;
 use App\Http\Controllers\StatisticsChatbotController;
 use App\Http\Controllers\UserController;
@@ -91,6 +92,8 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::get('/admin/clients', [ClientsController::class, 'index'])->middleware('permission:ver usuarios');
     Route::get('/admin/statistics', [ClientsController::class, 'statistics'])->middleware('permission:ver usuarios');
     Route::get('/admin/clients/{id}', [ClientsController::class, 'show'])->middleware('permission:ver usuarios');
+    Route::post('/admin/clients/{id}/update', [AdminClientController::class, 'update'])->whereNumber('id')->middleware('permission:editar usuarios');
+    Route::post('/admin/clients/{id}/delete', [AdminClientController::class, 'destroy'])->whereNumber('id')->middleware('permission:eliminar usuarios');
     Route::get('/admin/agent/statistics/{public_key}/basic-stats', [StatisticsChatbotController::class, 'basicStats'])->middleware('permission:ver usuarios');
     Route::get('/admin/agent/statistics/{public_key}', [StatisticsChatbotController::class, 'chatbotStats'])->middleware('permission:ver usuarios');
     Route::get('/admin/agent/statistics/{public_key}/seven-days', [StatisticsChatbotController::class, 'getSevenDaysStats'])->middleware('permission:ver usuarios');
