@@ -3,6 +3,8 @@
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Auth\AuthController;
+use App\Http\Controllers\Auth\EmailVerificationController;
+use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\ServiceController;
 use App\Http\Controllers\AdminAgentController;
 use App\Http\Controllers\AdminClientController;
@@ -18,12 +20,17 @@ use Illuminate\Support\Facades\Auth;
 
 
 Route::prefix('auth')->group(function () {
-    Route::post('/register', [AuthController::class, 'register']);
+    // El registro envía un correo: se limita para que no se use para molestar a terceros.
+    Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:10,1');
     Route::post('/login', [AuthController::class, 'login']);
+    Route::post('/verify-email', [EmailVerificationController::class, 'verify'])->middleware('throttle:20,1');
+    Route::post('/forgot-password', [PasswordResetController::class, 'forgot'])->middleware('throttle:5,1');
+    Route::post('/reset-password', [PasswordResetController::class, 'reset'])->middleware('throttle:10,1');
 
     Route::middleware('auth:sanctum')->group(function () {
         Route::get('/me', [AuthController::class, 'me']);
         Route::post('/logout', [AuthController::class, 'logout']);
+        Route::post('/verify-email/resend', [EmailVerificationController::class, 'resend']);
     });
 });
 
@@ -94,6 +101,8 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::get('/admin/clients/{id}', [ClientsController::class, 'show'])->middleware('permission:ver usuarios');
     Route::post('/admin/clients/{id}/update', [AdminClientController::class, 'update'])->whereNumber('id')->middleware('permission:editar usuarios');
     Route::post('/admin/clients/{id}/delete', [AdminClientController::class, 'destroy'])->whereNumber('id')->middleware('permission:eliminar usuarios');
+    Route::post('/admin/clients/{id}/send-verification', [EmailVerificationController::class, 'resendToClient'])->whereNumber('id')->middleware('permission:editar usuarios');
+    Route::post('/admin/clients/{id}/send-password-reset', [PasswordResetController::class, 'sendToClient'])->whereNumber('id')->middleware('permission:editar usuarios');
     Route::get('/admin/agent/statistics/{public_key}/basic-stats', [StatisticsChatbotController::class, 'basicStats'])->middleware('permission:ver usuarios');
     Route::get('/admin/agent/statistics/{public_key}', [StatisticsChatbotController::class, 'chatbotStats'])->middleware('permission:ver usuarios');
     Route::get('/admin/agent/statistics/{public_key}/seven-days', [StatisticsChatbotController::class, 'getSevenDaysStats'])->middleware('permission:ver usuarios');

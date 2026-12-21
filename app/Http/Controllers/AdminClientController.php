@@ -6,6 +6,7 @@ use App\Http\Resources\UserResource;
 use App\Models\User;
 use App\Support\AdminLog;
 use App\Support\ClientEraser;
+use App\Support\EmailVerification;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -69,6 +70,8 @@ class AdminClientController extends Controller
         );
         $changes = AdminLog::diff($before, $validated);
 
+        $verificationSent = null;
+
         if ($changes) {
             DB::transaction(function () use ($client, $account, $profile, $changes) {
                 $client->fill($account);
@@ -89,6 +92,10 @@ class AdminClientController extends Controller
                 'nombre' => $client->name,
                 'email' => $client->email,
             ], $changes);
+
+            if (isset($changes['email'])) {
+                $verificationSent = EmailVerification::send($client);
+            }
         }
 
         $client = User::with(['profile', 'roles', 'permissions', 'chatbots'])->withCount('chatbots')->find($client->id);
@@ -97,6 +104,8 @@ class AdminClientController extends Controller
             'success' => true,
             'message' => $changes ? 'Cliente actualizado correctamente' : 'No había cambios que guardar',
             'changed' => array_keys($changes),
+            // null = el correo no cambió; false = cambió pero no se pudo enviar el enlace.
+            'verification_sent' => $verificationSent,
             'data' => new UserResource($client),
         ]);
     }

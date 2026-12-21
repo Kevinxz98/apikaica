@@ -124,4 +124,7 @@ return [
     ],
 
     'frontend_url' => env('FRONTEND_URL', 'http://localhost:4200'),
+
+    // Panel al que llevan los enlaces de los correos. En local: PANEL_URL=http://localhost:4200
+    'panel_url' => env('PANEL_URL', 'https://panel.kaica.co'),
 ];

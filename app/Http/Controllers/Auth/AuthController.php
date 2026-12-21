@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 use App\Models\User;
+use App\Support\EmailVerification;
 use Spatie\Permission\Models\Role;
 
 class AuthController extends Controller
@@ -28,6 +29,9 @@ class AuthController extends Controller
         // Asignar rol por defecto
         $user->assignRole('client');
 
+        // Si el correo no sale, la cuenta queda creada y se puede pedir otro desde el panel.
+        $sent = EmailVerification::send($user);
+
         $token = $user->createToken('api-token')->plainTextToken;
 
         return response()->json([
@@ -35,6 +39,7 @@ class AuthController extends Controller
             'user' => $user,
             'roles' => $user->getRoleNames(),
             'token' => $token,
+            'verification_sent' => $sent,
         ], 201);
     }
 
