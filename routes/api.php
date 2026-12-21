@@ -15,6 +15,8 @@ use App\Http\Controllers\ClientsController;
 use App\Http\Controllers\ChatController;
 use App\Http\Controllers\BugsController;
 use App\Http\Controllers\ContactController;
+use App\Http\Controllers\ImpersonationController;
+use App\Http\Middleware\BlockWhileImpersonating;
 use Illuminate\Support\Facades\Auth;
 
 
@@ -31,6 +33,7 @@ Route::prefix('auth')->group(function () {
         Route::get('/me', [AuthController::class, 'me']);
         Route::post('/logout', [AuthController::class, 'logout']);
         Route::post('/verify-email/resend', [EmailVerificationController::class, 'resend']);
+        Route::post('/impersonation/stop', [ImpersonationController::class, 'stop']);
     });
 });
 
@@ -89,7 +92,7 @@ Route::middleware('auth:sanctum')->get('/auth/check', function () {
 Route::middleware(['auth:sanctum'])->group(function () {
     Route::get('/profile', [UserController::class, 'index']);
     Route::put('/profile/update-profile', [UserController::class, 'update']);
-    Route::post('/profile/update-profile-password', [UserController::class, 'updatePass']);
+    Route::post('/profile/update-profile-password', [UserController::class, 'updatePass'])->middleware(BlockWhileImpersonating::class);
     Route::post('/profile/update-profile-notifications', [UserController::class, 'updateNotifications']);
     Route::delete('/profile/update-delete-image-profile', [UserController::class, 'deleteProfileImage']);
 });
@@ -103,6 +106,8 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::post('/admin/clients/{id}/delete', [AdminClientController::class, 'destroy'])->whereNumber('id')->middleware('permission:eliminar usuarios');
     Route::post('/admin/clients/{id}/send-verification', [EmailVerificationController::class, 'resendToClient'])->whereNumber('id')->middleware('permission:editar usuarios');
     Route::post('/admin/clients/{id}/send-password-reset', [PasswordResetController::class, 'sendToClient'])->whereNumber('id')->middleware('permission:editar usuarios');
+    // Solo el rol admin: ver la cuenta de un cliente es más delicado que editarla.
+    Route::post('/admin/clients/{id}/impersonate', [ImpersonationController::class, 'start'])->whereNumber('id')->middleware(['role:admin', 'permission:editar usuarios']);
     Route::get('/admin/agent/statistics/{public_key}/basic-stats', [StatisticsChatbotController::class, 'basicStats'])->middleware('permission:ver usuarios');
     Route::get('/admin/agent/statistics/{public_key}', [StatisticsChatbotController::class, 'chatbotStats'])->middleware('permission:ver usuarios');
     Route::get('/admin/agent/statistics/{public_key}/seven-days', [StatisticsChatbotController::class, 'getSevenDaysStats'])->middleware('permission:ver usuarios');

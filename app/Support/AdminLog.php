@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\User;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
@@ -24,10 +25,11 @@ class AdminLog
      * @param string     $action  Qué se hizo, p. ej. "agente.editar".
      * @param array      $target  A qué se le hizo: tipo, id, nombre, dueño...
      * @param array      $changes ['campo' => ['antes' => ..., 'despues' => ...]]
+     * @param User|null  $actor   Quién lo hizo, si no es el usuario de la sesión (p. ej. al terminar una suplantación).
      */
-    public static function record(string $action, array $target, array $changes = []): void
+    public static function record(string $action, array $target, array $changes = [], ?User $actor = null): void
     {
-        $admin = Auth::user();
+        $admin = $actor ?? Auth::user();
 
         $entry = [
             'fecha' => now()->toIso8601String(),

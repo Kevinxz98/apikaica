@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 use App\Models\User;
 use App\Support\EmailVerification;
+use App\Support\Impersonation;
 use Spatie\Permission\Models\Role;
 
 class AuthController extends Controller
@@ -81,9 +82,14 @@ class AuthController extends Controller
     public function me(Request $request)
     {
         $user = $request->user();
+        $admin = Impersonation::admin($user);
+
         return response()->json([
             'user' => $user,
             'roles' => $user->getRoleNames(),
+            // Solo cuando un administrador está viendo esta cuenta.
+            'impersonated_by' => $admin ? ['id' => $admin->id, 'name' => $admin->name] : null,
+            'impersonation_expires_at' => Impersonation::expiresAt($user),
         ], 200);
     }
 }
