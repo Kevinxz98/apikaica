@@ -62,6 +62,7 @@ class ChatController extends Controller
                         ),
                         'last_message_time' => $conversation->conversation_end,
                         'message_count' => $conversation->message_count,
+                        'error_count' => (int) $conversation->error_count,
                         'created_at' => $conversation->conversation_start,
                         'source' => $conversation->source,
                         'ip' => $conversation->ip,
@@ -141,13 +142,19 @@ class ChatController extends Controller
                 ], 403);
             }
 
+            // El detalle técnico de un error solo lo recibe un administrador.
+            $isAdmin = $user->hasRole('admin');
+
             $messages = chatbot_usage_logs::where('session_id', $sessionId)
                 ->where('chatbot_id', $chatbotId)
-                ->where('output', '!=', null)
+                ->where(fn ($q) => $q->whereNotNull('output')
+                    ->orWhere('event_type', chatbot_usage_logs::EVENT_ERROR))
                 ->orderBy('created_at', 'ASC')
-                ->get(['input', 'output', 'created_at', 'event_type'])
-                ->flatMap(function ($log) {
+                ->orderBy('id', 'ASC')
+                ->get(['id', 'input', 'output', 'created_at', 'event_type', 'metadata'])
+                ->flatMap(function ($log) use ($isAdmin) {
                     $messages = [];
+                    $isError = $log->event_type === chatbot_usage_logs::EVENT_ERROR;
 
                     // Mensaje del usuario
                     if ($log->input) {
@@ -156,19 +163,27 @@ class ChatController extends Controller
                             'sender' => 'user',
                             'time' => $log->created_at->format('h:i A'),
                             'date' => $log->created_at->format('Y-m-d'),
-                            'type' => 'text'
+                            'type' => 'text',
+                            'event_type' => $log->event_type,
                         ];
                     }
 
                     // Respuesta del chatbot
-                    if ($log->output) {
-                        $messages[] = [
-                            'content' => $log->output,
+                    if ($isError || $log->output) {
+                        $message = [
+                            'content' => $isError ? chatbot_usage_logs::ERROR_NOTICE : $log->output,
                             'sender' => 'bot',
                             'time' => $log->created_at->format('h:i A'),
                             'date' => $log->created_at->format('Y-m-d'),
-                            'type' => 'text'
+                            'type' => 'text',
+                            'event_type' => $log->event_type,
                         ];
+
+                        if ($isError && $isAdmin) {
+                            $message['error'] = $log->errorDetail();
+                        }
+
+                        $messages[] = $message;
                     }
 
                     return $messages;

@@ -92,10 +92,12 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::get('/admin/statistics', [ClientsController::class, 'statistics'])->middleware('permission:ver usuarios');
     Route::get('/admin/clients/{id}', [ClientsController::class, 'show'])->middleware('permission:ver usuarios');
     Route::get('/admin/agent/statistics/{public_key}/basic-stats', [StatisticsChatbotController::class, 'basicStats'])->middleware('permission:ver usuarios');
-    Route::get('/admin/agent/statistics/', [StatisticsChatbotController::class, 'chatbotStats'])->middleware('permission:ver usuarios');
+    Route::get('/admin/agent/statistics/{public_key}', [StatisticsChatbotController::class, 'chatbotStats'])->middleware('permission:ver usuarios');
     Route::get('/admin/agent/statistics/{public_key}/seven-days', [StatisticsChatbotController::class, 'getSevenDaysStats'])->middleware('permission:ver usuarios');
     Route::get('/admin/agents/{public_key}', [AdminAgentController::class, 'show'])->middleware('permission:ver usuarios');
+    Route::get('/admin/agents/{public_key}/errors', [AdminAgentController::class, 'errors'])->middleware('permission:ver usuarios');
     Route::post('/admin/agents/{public_key}/update', [AdminAgentController::class, 'update'])->middleware('permission:editar usuarios');
+    Route::post('/admin/agents/{public_key}/status', [AdminAgentController::class, 'toggleStatus'])->middleware('permission:editar usuarios');
 
 
 });

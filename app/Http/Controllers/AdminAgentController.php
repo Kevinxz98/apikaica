@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\ManagesChatbots;
+use App\Models\chatbot_usage_logs;
 use App\Models\Chatbots;
 use App\Support\AdminLog;
 use Illuminate\Http\JsonResponse;
@@ -46,6 +47,70 @@ class AdminAgentController extends Controller
             'message' => $changes ? 'Agente actualizado correctamente' : 'No había cambios que guardar',
             'changed' => array_keys($changes),
             'data' => $this->withOwner($chatbot->fresh()),
+        ]);
+    }
+
+    /** Activa o desactiva el agente de un cliente. */
+    public function toggleStatus(Request $request, string $public_key): JsonResponse
+    {
+        $validated = $request->validate([
+            'estadoActivacion' => 'required|string|in:Activo,Inactivo',
+        ], [
+            'estadoActivacion.required' => 'Indica si el agente debe quedar Activo o Inactivo.',
+            'estadoActivacion.in' => 'El estado debe ser Activo o Inactivo.',
+        ]);
+
+        $chatbot = $this->findChatbot($public_key);
+        if ($chatbot instanceof JsonResponse) {
+            return $chatbot;
+        }
+
+        $before = $chatbot->only('estadoActivacion');
+        $chatbot->update($validated);
+        $changes = AdminLog::diff($before, $validated);
+
+        if ($changes) {
+            $action = $validated['estadoActivacion'] === 'Activo' ? 'agente.activar' : 'agente.desactivar';
+            AdminLog::record($action, $this->target($chatbot), $changes);
+        }
+
+        return response()->json([
+            'message' => 'Estado actualizado correctamente',
+            'estadoActivacion' => $chatbot->estadoActivacion,
+        ]);
+    }
+
+    /** Errores más recientes de un agente, con el detalle técnico para diagnosticarlos. */
+    public function errors(Request $request, string $public_key): JsonResponse
+    {
+        $validated = $request->validate(['limit' => 'nullable|integer|min:1|max:100']);
+
+        $chatbot = $this->findChatbot($public_key);
+        if ($chatbot instanceof JsonResponse) {
+            return $chatbot;
+        }
+
+        $query = chatbot_usage_logs::forChatbot($chatbot->id)->eventType(chatbot_usage_logs::EVENT_ERROR);
+
+        $errors = (clone $query)
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit((int) ($validated['limit'] ?? 20))
+            ->get()
+            ->map(fn ($log) => [
+                'id' => $log->id,
+                'created_at' => $log->created_at?->format('Y-m-d H:i:s'),
+                'session_id' => $log->session_id,
+                'source' => $log->source_domain,
+                'input' => is_string($log->input) ? mb_convert_encoding($log->input, 'UTF-8', 'UTF-8') : null,
+                'error' => $log->errorDetail(withStack: true),
+            ]);
+
+        return response()->json([
+            'success' => true,
+            'total' => (clone $query)->count(),
+            'last_7_days' => (clone $query)->where('created_at', '>=', now()->subDays(7))->count(),
+            'errors' => $errors,
         ]);
     }
 

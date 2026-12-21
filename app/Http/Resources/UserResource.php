@@ -72,6 +72,8 @@ class UserResource extends JsonResource
                         'color' => $chatbot->color,
                         'public_key' => $chatbot->public_key,
                         'Status' => $chatbot->estadoActivacion,
+                        // status 3 = eliminado por el cliente.
+                        'eliminado' => (int) $chatbot->status === 3,
                         'created_at' => $chatbot->created_at?->format('Y-m-d H:i:s'),
                         'updated_at' => $chatbot->updated_at?->format('Y-m-d H:i:s'),
                     ];
