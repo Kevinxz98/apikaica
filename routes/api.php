@@ -4,6 +4,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\ServiceController;
+use App\Http\Controllers\AdminAgentController;
 use App\Http\Controllers\ChatbotController;
 use App\Http\Controllers\StatisticsChatbotController;
 use App\Http\Controllers\UserController;
@@ -93,6 +94,8 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::get('/admin/agent/statistics/{public_key}/basic-stats', [StatisticsChatbotController::class, 'basicStats'])->middleware('permission:ver usuarios');
     Route::get('/admin/agent/statistics/', [StatisticsChatbotController::class, 'chatbotStats'])->middleware('permission:ver usuarios');
     Route::get('/admin/agent/statistics/{public_key}/seven-days', [StatisticsChatbotController::class, 'getSevenDaysStats'])->middleware('permission:ver usuarios');
+    Route::get('/admin/agents/{public_key}', [AdminAgentController::class, 'show'])->middleware('permission:ver usuarios');
+    Route::post('/admin/agents/{public_key}/update', [AdminAgentController::class, 'update'])->middleware('permission:editar usuarios');
 
 
 });

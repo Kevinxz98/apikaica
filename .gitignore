@@ -16,3 +16,6 @@ yarn-error.log
 *.swo
 *.swp
 /.deploy
+
+# Registro de cambios de administradores (solo en el servidor)
+/storage/logs-admin
