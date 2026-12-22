@@ -115,6 +115,8 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::get('/admin/agents/{public_key}/errors', [AdminAgentController::class, 'errors'])->middleware('permission:ver usuarios');
     Route::post('/admin/agents/{public_key}/update', [AdminAgentController::class, 'update'])->middleware('permission:editar usuarios');
     Route::post('/admin/agents/{public_key}/status', [AdminAgentController::class, 'toggleStatus'])->middleware('permission:editar usuarios');
+    Route::post('/admin/agents/{public_key}/delete', [AdminAgentController::class, 'destroy'])->middleware('permission:eliminar usuarios');
+    Route::post('/admin/agents/{public_key}/restore', [AdminAgentController::class, 'restore'])->middleware('permission:editar usuarios');
 
 
 });

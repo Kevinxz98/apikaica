@@ -17,6 +17,9 @@ class AdminAgentController extends Controller
 {
     use ManagesChatbots;
 
+    /** status 3 = eliminado (por el cliente o desde el panel). */
+    private const DELETED = 3;
+
     /** Agente de cualquier cliente, con los datos básicos de su dueño. */
     public function show(string $public_key): JsonResponse
     {
@@ -78,6 +81,45 @@ class AdminAgentController extends Controller
             'message' => 'Estado actualizado correctamente',
             'estadoActivacion' => $chatbot->estadoActivacion,
         ]);
+    }
+
+    /**
+     * Elimina el agente como cuando lo borra el cliente (status 3): deja de responder y sale de
+     * "Mis agentes", pero sus conversaciones y estadísticas se guardan y se puede restaurar.
+     */
+    public function destroy(Request $request, string $public_key): JsonResponse
+    {
+        $data = $request->validate(
+            ['reason' => 'required|string|min:5|max:500'],
+            ['reason.*' => 'Escribe el motivo, de entre 5 y 500 caracteres.']
+        );
+
+        $chatbot = $this->findChatbot($public_key);
+        if ($chatbot instanceof JsonResponse) {
+            return $chatbot;
+        }
+
+        $before = $chatbot->only('status');
+        $chatbot->update(['status' => self::DELETED]);
+
+        AdminLog::record('agente.eliminar', $this->target($chatbot) + ['motivo' => $data['reason']], AdminLog::diff($before, ['status' => self::DELETED]));
+
+        return response()->json(['message' => 'Agente eliminado', 'eliminado' => true]);
+    }
+
+    /** Devuelve un agente eliminado a "Mis agentes", con el estado de activación que tenía. */
+    public function restore(string $public_key): JsonResponse
+    {
+        $chatbot = Chatbots::where('public_key', $public_key)->where('status', self::DELETED)->first();
+        if (!$chatbot) {
+            return response()->json(['message' => 'Este agente no está eliminado o ya no existe.'], 404);
+        }
+
+        $chatbot->update(['status' => 1]);
+
+        AdminLog::record('agente.restaurar', $this->target($chatbot), ['status' => ['antes' => self::DELETED, 'despues' => 1]]);
+
+        return response()->json(['message' => 'Agente restaurado', 'eliminado' => false, 'Status' => $chatbot->estadoActivacion]);
     }
 
     /** Errores más recientes de un agente, con el detalle técnico para diagnosticarlos. */
