@@ -8,6 +8,7 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Spatie\Permission\Traits\HasRoles;
 use Laravel\Sanctum\HasApiTokens;
+use Illuminate\Support\Facades\Schema;
 
 class User extends Authenticatable
 {
@@ -46,6 +47,21 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        // Si cambia el correo de acceso, las cuentas de Google o GitHub del correo anterior dejan de entrar.
+        static::updated(function (User $user) {
+            if ($user->wasChanged('email') && Schema::hasTable('social_accounts')) {
+                $user->socialAccounts()->delete();
+            }
+        });
+    }
+
+    public function socialAccounts()
+    {
+        return $this->hasMany(SocialAccount::class);
     }
 
     public function chatbots()

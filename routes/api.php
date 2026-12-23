@@ -14,6 +14,7 @@ use App\Http\Controllers\UserController;
 use App\Http\Controllers\ClientsController;
 use App\Http\Controllers\ChatController;
 use App\Http\Controllers\BugsController;
+use App\Http\Controllers\Auth\SocialAuthController;
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\ImpersonationController;
 use App\Http\Middleware\BlockWhileImpersonating;
@@ -25,6 +26,8 @@ Route::prefix('auth')->group(function () {
     // El registro envía un correo: se limita para que no se use para molestar a terceros.
     Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:10,1');
     Route::post('/login', [AuthController::class, 'login']);
+    Route::get('/social', [SocialAuthController::class, 'providers']);
+    Route::post('/social/{provider}', [SocialAuthController::class, 'login'])->middleware('throttle:20,1');
     Route::post('/verify-email', [EmailVerificationController::class, 'verify'])->middleware('throttle:20,1');
     Route::post('/forgot-password', [PasswordResetController::class, 'forgot'])->middleware('throttle:5,1');
     Route::post('/reset-password', [PasswordResetController::class, 'reset'])->middleware('throttle:10,1');

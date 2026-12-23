@@ -113,6 +113,9 @@ class ClientEraser
         if (Schema::hasTable('sessions')) {
             DB::table('sessions')->where('user_id', $client->id)->delete();
         }
+        if (Schema::hasTable('social_accounts')) {
+            DB::table('social_accounts')->where('user_id', $client->id)->delete();
+        }
         DB::table('password_reset_tokens')->where('email', $client->email)->delete();
         $client->tokens()->delete();
 
