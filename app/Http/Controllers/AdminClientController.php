@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Support\AdminLog;
 use App\Support\ClientEraser;
 use App\Support\EmailVerification;
+use App\Support\Notifier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -95,6 +96,7 @@ class AdminClientController extends Controller
 
             if (isset($changes['email'])) {
                 $verificationSent = EmailVerification::send($client);
+                Notifier::emailChanged($client);
             }
         }
 

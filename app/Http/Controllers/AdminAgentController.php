@@ -6,6 +6,7 @@ use App\Http\Controllers\Concerns\ManagesChatbots;
 use App\Models\chatbot_usage_logs;
 use App\Models\Chatbots;
 use App\Support\AdminLog;
+use App\Support\Notifier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -44,6 +45,7 @@ class AdminAgentController extends Controller
 
         if ($changes) {
             AdminLog::record('agente.editar', $this->target($chatbot), $changes);
+            Notifier::agentChanged($chatbot, 'edited', $request->user());
         }
 
         return response()->json([
@@ -75,6 +77,7 @@ class AdminAgentController extends Controller
         if ($changes) {
             $action = $validated['estadoActivacion'] === 'Activo' ? 'agente.activar' : 'agente.desactivar';
             AdminLog::record($action, $this->target($chatbot), $changes);
+            Notifier::agentChanged($chatbot, $validated['estadoActivacion'] === 'Activo' ? 'activated' : 'deactivated', $request->user());
         }
 
         return response()->json([
@@ -103,12 +106,13 @@ class AdminAgentController extends Controller
         $chatbot->update(['status' => self::DELETED]);
 
         AdminLog::record('agente.eliminar', $this->target($chatbot) + ['motivo' => $data['reason']], AdminLog::diff($before, ['status' => self::DELETED]));
+        Notifier::agentChanged($chatbot, 'deleted', $request->user());
 
         return response()->json(['message' => 'Agente eliminado', 'eliminado' => true]);
     }
 
     /** Devuelve un agente eliminado a "Mis agentes", con el estado de activación que tenía. */
-    public function restore(string $public_key): JsonResponse
+    public function restore(Request $request, string $public_key): JsonResponse
     {
         $chatbot = Chatbots::where('public_key', $public_key)->where('status', self::DELETED)->first();
         if (!$chatbot) {
@@ -118,6 +122,7 @@ class AdminAgentController extends Controller
         $chatbot->update(['status' => 1]);
 
         AdminLog::record('agente.restaurar', $this->target($chatbot), ['status' => ['antes' => self::DELETED, 'despues' => 1]]);
+        Notifier::agentChanged($chatbot, 'restored', $request->user());
 
         return response()->json(['message' => 'Agente restaurado', 'eliminado' => false, 'Status' => $chatbot->estadoActivacion]);
     }

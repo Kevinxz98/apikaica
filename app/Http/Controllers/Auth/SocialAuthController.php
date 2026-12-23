@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\SocialAccount;
 use App\Models\User;
+use App\Support\Notifier;
 use App\Support\SocialProvider;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
@@ -66,7 +67,13 @@ class SocialAuthController extends Controller
             ], 409);
         }
 
-        [$user, $created, $passwordCleared] = $result;
+        [$user, $created, $passwordCleared, $linked] = $result;
+
+        if ($created) {
+            Notifier::registered($user, $provider === 'github' ? 'GitHub' : 'Google');
+        } elseif ($linked) {
+            Notifier::socialLinked($user, $provider);
+        }
 
         return response()->json([
             'message' => 'Inicio de sesión exitoso',
@@ -78,12 +85,12 @@ class SocialAuthController extends Controller
         ]);
     }
 
-    /** @return array{0: User, 1: bool, 2: bool}|null [usuario, es nuevo, se anuló su contraseña] */
+    /** @return array{0: User, 1: bool, 2: bool, 3: bool}|null [usuario, es nuevo, se anuló su contraseña, se unió el proveedor] */
     private function resolve(string $provider, array $profile): ?array
     {
         $link = SocialAccount::where('provider', $provider)->where('provider_user_id', $profile['id'])->first();
         if ($link) {
-            return [$link->user, false, false];
+            return [$link->user, false, false, false];
         }
 
         $email = $profile['email'] ? mb_strtolower(trim($profile['email'])) : null;
@@ -129,6 +136,6 @@ class SocialAuthController extends Controller
             'email' => $email,
         ]);
 
-        return [$user, $created, $passwordCleared];
+        return [$user, $created, $passwordCleared, true];
     }
 }

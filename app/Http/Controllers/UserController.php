@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\Notifier;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use App\Models\User_profile;
@@ -128,6 +129,7 @@ class UserController extends Controller
         $user->update([
             'password' => Hash::make($validated['password']),
         ]);
+        Notifier::passwordChanged($user);
 
         return response()->json([
             'message' => 'Contraseña actualizada correctamente',

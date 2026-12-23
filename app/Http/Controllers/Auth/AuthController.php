@@ -9,6 +9,7 @@ use Illuminate\Validation\ValidationException;
 use App\Models\User;
 use App\Support\EmailVerification;
 use App\Support\Impersonation;
+use App\Support\Notifier;
 use Spatie\Permission\Models\Role;
 
 class AuthController extends Controller
@@ -32,6 +33,7 @@ class AuthController extends Controller
 
         // Si el correo no sale, la cuenta queda creada y se puede pedir otro desde el panel.
         $sent = EmailVerification::send($user);
+        Notifier::registered($user);
 
         $token = $user->createToken('api-token')->plainTextToken;
 

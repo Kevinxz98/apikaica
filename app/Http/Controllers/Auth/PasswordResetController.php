@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Support\AdminLog;
+use App\Support\Notifier;
 use App\Support\PasswordReset;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -66,6 +67,8 @@ class PasswordResetController extends Controller
             // Quien tuviera la cuenta abierta con la contraseña anterior queda fuera.
             $user->tokens()->delete();
             Password::broker()->deleteToken($user);
+
+            Notifier::passwordChanged($user);
 
             return true;
         });

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Mail\BugReportMessage;
 use App\Models\Services;
+use App\Support\Notifier;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -56,6 +57,8 @@ class BugsController extends Controller
                 'message' => 'No pudimos enviar tu reporte en este momento. Intenta de nuevo más tarde.',
             ], 500);
         }
+
+        Notifier::bugReported($user, $service->name);
 
         return response()->json(['message' => 'Reporte enviado correctamente'], 201);
     }

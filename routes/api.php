@@ -16,7 +16,9 @@ use App\Http\Controllers\ChatController;
 use App\Http\Controllers\BugsController;
 use App\Http\Controllers\Auth\SocialAuthController;
 use App\Http\Controllers\ContactController;
+use App\Http\Controllers\AdminNotificationController;
 use App\Http\Controllers\ImpersonationController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Middleware\BlockWhileImpersonating;
 use Illuminate\Support\Facades\Auth;
 
@@ -100,6 +102,14 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::delete('/profile/update-delete-image-profile', [UserController::class, 'deleteProfileImage']);
 });
 
+//campanita del panel
+Route::middleware(['auth:sanctum'])->group(function () {
+    Route::get('/notifications', [NotificationController::class, 'index']);
+    // Un administrador que ve la cuenta de un cliente no debe marcarle los avisos como leídos.
+    Route::post('/notifications/read-all', [NotificationController::class, 'readAll'])->middleware(BlockWhileImpersonating::class);
+    Route::post('/notifications/{id}/read', [NotificationController::class, 'read'])->whereNumber('id')->middleware(BlockWhileImpersonating::class);
+});
+
 //admim routes
 Route::middleware(['auth:sanctum'])->group(function () {
     Route::get('/admin/clients', [ClientsController::class, 'index'])->middleware('permission:ver usuarios');
@@ -109,6 +119,9 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::post('/admin/clients/{id}/delete', [AdminClientController::class, 'destroy'])->whereNumber('id')->middleware('permission:eliminar usuarios');
     Route::post('/admin/clients/{id}/send-verification', [EmailVerificationController::class, 'resendToClient'])->whereNumber('id')->middleware('permission:editar usuarios');
     Route::post('/admin/clients/{id}/send-password-reset', [PasswordResetController::class, 'sendToClient'])->whereNumber('id')->middleware('permission:editar usuarios');
+    Route::get('/admin/clients/{id}/notifications', [AdminNotificationController::class, 'index'])->whereNumber('id')->middleware('permission:ver usuarios');
+    Route::post('/admin/clients/{id}/notifications', [AdminNotificationController::class, 'send'])->whereNumber('id')->middleware(['permission:editar usuarios', 'throttle:20,1,notify-client']);
+    Route::post('/admin/notifications/broadcast', [AdminNotificationController::class, 'broadcast'])->middleware(['role:admin', 'throttle:3,1,notify-all']);
     // Solo el rol admin: ver la cuenta de un cliente es más delicado que editarla.
     Route::post('/admin/clients/{id}/impersonate', [ImpersonationController::class, 'start'])->whereNumber('id')->middleware(['role:admin', 'permission:editar usuarios']);
     Route::get('/admin/agent/statistics/{public_key}/basic-stats', [StatisticsChatbotController::class, 'basicStats'])->middleware('permission:ver usuarios');
