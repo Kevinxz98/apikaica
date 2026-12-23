@@ -127,4 +127,8 @@ return [
 
     // Panel al que llevan los enlaces de los correos. En local: PANEL_URL=http://localhost:4200
     'panel_url' => env('PANEL_URL', 'https://panel.kaica.co'),
+
+    // Adonde vuelven Google y GitHub (se le añade /google o /github). Vacío: directo al panel.
+    // En producción pasa por el bot, porque HostGator bloquea (406) la respuesta de ambos.
+    'social_callback_url' => env('SOCIAL_CALLBACK_URL'),
 ];

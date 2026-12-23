@@ -22,10 +22,12 @@ class SocialProvider
             && config("services.$provider.client_secret");
     }
 
-    /** Página del panel a la que vuelve el proveedor. Debe ser idéntica a la registrada en él. */
+    /** Dirección a la que vuelve el proveedor. Debe ser idéntica a la registrada en él. */
     public static function redirectUri(string $provider): string
     {
-        return rtrim(config('app.panel_url'), '/') . "/auth/callback/$provider";
+        $base = config('app.social_callback_url') ?: rtrim(config('app.panel_url'), '/') . '/auth/callback';
+
+        return rtrim($base, '/') . "/$provider";
     }
 
     /**
