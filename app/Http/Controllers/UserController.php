@@ -82,6 +82,13 @@ class UserController extends Controller
             'timezone' => 'sometimes|nullable|string|max:50',
         ]);
 
+        // Estas columnas no aceptan vacío: "Sin elegir" conserva el valor que ya había.
+        foreach (['language', 'timezone'] as $field) {
+            if (!isset($validated[$field])) {
+                unset($validated[$field]);
+            }
+        }
+
         if (array_key_exists('name', $validated)) {
             $user->update([
                 'name' => $validated['name'],
